@@ -41,6 +41,17 @@ export default function Confirmation() {
         </p>
         <p className="mt-4 text-sm uppercase tracking-wide text-slate-600">Confirmation number</p>
         <p className="font-mono text-2xl font-bold">{app.confirmation_number}</p>
+        {app.summary?.schema_version && (
+          <p className="mt-3 text-sm text-green-900/90">
+            {app.summary.msp_only
+              ? 'Submitted under Medicare Savings Program (MSP) Only route.'
+              : app.summary.nursing_home_included
+                ? 'Includes Supplement A (Sections A–G, Nursing Home Coverage).'
+                : app.summary.supplement_a_included
+                  ? 'Includes Supplement A (Sections A–E).'
+                  : 'Standard Medicaid application (DOH-4220).'}
+          </p>
+        )}
       </div>
 
       <h2 className="mt-8 text-xl font-bold text-gov-800">What happens next</h2>

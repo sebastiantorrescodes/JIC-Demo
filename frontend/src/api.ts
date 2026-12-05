@@ -51,6 +51,14 @@ export interface VerifiedItem {
 
 export type AgencyData = Partial<Record<ScopeId, Record<string, unknown>>>
 
+export interface ApplicationSummary {
+  schema_version?: string
+  msp_only?: boolean
+  supplement_a_included?: boolean
+  nursing_home_included?: boolean
+  applicants_count?: number
+}
+
 export interface Application {
   id: string
   agency: AgencyRef
@@ -60,7 +68,8 @@ export interface Application {
   verified_scopes: ScopeId[]
   verified_scope_labels: string[]
   uploaded_documents: string[]
-  form: Record<string, string>
+  form?: Record<string, unknown>
+  summary?: ApplicationSummary
   submitted_at: string
 }
 

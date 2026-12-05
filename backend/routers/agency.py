@@ -14,6 +14,11 @@ from pydantic import BaseModel
 
 import audit
 from auth import bearer, new_token
+from medicaid_validation import (
+    build_medicaid_summary,
+    is_structured_medicaid_form,
+    validate_medicaid_form,
+)
 from seed_data import SCOPES
 from sources import verify_scopes
 from store import db, new_id, now_iso
@@ -137,12 +142,16 @@ def application_view(app: dict) -> dict:
         if age.total_seconds() > UNDER_REVIEW_AFTER_S:
             status = "under_review"
     agency = db.get("agencies", id=app["agency_id"])
-    return {
+    view = {
         **app,
         "status": status,
         "agency": {k: agency[k] for k in ("id", "name", "program", "short")},
         "verified_scope_labels": [SCOPES[s]["label"] for s in app["verified_scopes"]],
     }
+    if app["agency_id"] == "medicaid" and is_structured_medicaid_form(app.get("form")):
+        view["summary"] = build_medicaid_summary(app["form"])
+        view.pop("form", None)
+    return view
 
 
 @router.post("/applications")
@@ -150,6 +159,10 @@ def submit_application(body: ApplicationBody, authorization: str | None = Header
     agency = db.get("agencies", id=body.agency_id)
     if not agency:
         raise HTTPException(404, "Unknown agency")
+    if agency["id"] == "medicaid" and is_structured_medicaid_form(body.form):
+        validation_errors = validate_medicaid_form(body.form)
+        if validation_errors:
+            raise HTTPException(422, "; ".join(validation_errors))
     consent = None
     if authorization:
         consent = _consent_for(bearer(authorization))
