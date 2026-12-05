@@ -143,8 +143,9 @@ export default function MedicaidApplication({ program }: { program: Program }) {
 
   function focusHeading() {
     requestAnimationFrame(() => {
-      headingRef.current?.focus()
-      headingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const heading = headingRef.current
+      heading?.focus({ preventScroll: true })
+      heading?.parentElement?.scrollIntoView({ block: 'start' })
     })
   }
 
@@ -245,6 +246,11 @@ export default function MedicaidApplication({ program }: { program: Program }) {
       if (profile) setDemoPrefilled(true)
       setErrors([])
       setApiError('')
+      if (medicaid_demo_profile && getActiveSteps(nextState).every(({ id }) =>
+        id === 'sign_and_submit' || validateStep(id, nextState, nextMeta).length === 0,
+      )) {
+        goToStep('review', { fromReview: false })
+      }
     } catch (e) {
       setApiError(e instanceof Error ? e.message : 'Could not retrieve verified data')
     } finally {

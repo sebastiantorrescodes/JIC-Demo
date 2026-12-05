@@ -110,6 +110,21 @@ Without Supabase configured, the backend runs on an **in-memory store** seeded w
 
 ---
 
+## Deploy to Railway
+
+The root `Dockerfile` builds React and runs FastAPI as a single service. The site and `/api` share a domain.
+
+1. From the repository root, run `railway login` and link a project with `railway link` or create one with `railway init --name slate-demo`. Add a service with `railway add --service slate-demo`.
+2. Set a private session signing key with `openssl rand -hex 32 | railway variable set --service slate-demo --stdin SLATE_JWT_SECRET`.
+3. In the Railway service settings, set one replica and a health check at `/api/health` with a 60-second timeout.
+4. Run `railway up --service slate-demo` and `railway domain --service slate-demo`. Check the generated HTTPS URL and `/api/health` on that domain.
+
+Railway uses the seeded in-memory demo out of the box. Data resets on restart or redeploy. The demo account and reset button are shared by all visitors. To retain application records across restarts, use a dedicated, seeded demo Supabase project and set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` on the Railway service. Keep a single replica because benefit estimate answers are stored in process memory even with Supabase enabled.
+
+To run the deployment image locally, use `docker build -t slate-demo .` and `docker run --rm -p 127.0.0.1:8080:8080 slate-demo`. Open `http://localhost:8080`.
+
+---
+
 ## How it works
 
 ```
