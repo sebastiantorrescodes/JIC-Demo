@@ -14,9 +14,11 @@ export default defineConfig({
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
   server: {
-    // Forward /api requests to the FastAPI backend during development
+    // Keep API calls and Swagger on the same origin during development.
     proxy: {
       '/api': 'http://127.0.0.1:8000',
+      '/docs': 'http://127.0.0.1:8000',
+      '/openapi.json': 'http://127.0.0.1:8000',
     },
   },
 })

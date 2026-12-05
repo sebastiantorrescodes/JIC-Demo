@@ -66,7 +66,7 @@ export default function Landing() {
               {storage === null ? 'checking…' : storage === 'offline' ? 'backend not running' : `connected (${storage} storage)`}
             </span>
           </span>
-          <a href="http://127.0.0.1:8000/docs" target="_blank" rel="noreferrer" className="underline hover:text-ink">
+          <a href="/docs" target="_blank" rel="noreferrer" className="underline hover:text-ink">
             API docs
           </a>
           <button onClick={reset} className="underline hover:text-ink">
