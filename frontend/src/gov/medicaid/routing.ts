@@ -2,9 +2,9 @@ import type { AgencyData } from '../../api.ts'
 import {
   ALL_STEP_DEFINITIONS,
   MEDICAID_SCHEMA_VERSION,
+  buildDemoScenario,
   createEmptyMember,
   nextRowId,
-  todayIsoDate,
 } from './types.ts'
 import type {
   EvidenceRequirement,
@@ -170,7 +170,6 @@ export function getActiveSteps(state: MedicaidFormState): StepDefinition[] {
 export function syncDerivedCollections(state: MedicaidFormState): MedicaidFormState {
   const applying = getApplyingMembers(state)
   const applyingAdults = getApplyingAdults(state)
-  const today = todayIsoDate()
 
   // Keep Supplement A applicant rows aligned with applying household members if none manually added yet
   let suppApplicants = state.supplementA.applicants
@@ -202,7 +201,7 @@ export function syncDerivedCollections(state: MedicaidFormState): MedicaidFormSt
     const label = m.fullLegalName.trim() || `Applying adult ${idx + 1}`
     return existing
       ? { ...existing, signerLabel: label }
-      : { id: sigId, signerLabel: label, signatureName: '', dateSigned: today }
+      : { id: sigId, signerLabel: label, signatureName: '', dateSigned: '' }
   })
 
   // If Section F Q1 is yes and careServiceType is unset, default to nursing_home
@@ -1121,6 +1120,75 @@ function parseFullName(fullName: string): { first: string; middleInitial: string
   }
 }
 
+function fillFictionalFamilyAnswers(state: MedicaidFormState) {
+  const demo = buildDemoScenario('standard_family')
+  state.sectionA.primaryPhone ||= demo.sectionA.primaryPhone
+  state.sectionA.homeCounty ||= demo.sectionA.homeCounty
+  state.anyoneInHouseholdVeteran ||= demo.anyoneInHouseholdVeteran
+
+  for (const member of state.householdMembers) {
+    const sample = demo.householdMembers.find((person) => person.fullLegalName === member.fullLegalName)
+    if (!sample) continue
+    member.birthCity ||= sample.birthCity
+    member.birthState ||= sample.birthState
+    member.birthCountry ||= sample.birthCountry
+    member.dateOfBirth ||= sample.dateOfBirth
+    member.sex ||= sample.sex
+    member.genderIdentity ||= sample.genderIdentity
+    member.isPregnant ||= sample.isPregnant
+    member.isParentOfApplyingChild ||= sample.isParentOfApplyingChild
+    member.citizenshipStatus ||= sample.citizenshipStatus
+    member.receivedIhsService ||= sample.receivedIhsService
+
+    const plan = demo.sectionI.choices[sample.id]
+    state.sectionI.choices[member.id] ??= { ...plan, memberId: member.id }
+    if (sample.id !== 'member_1') {
+      state.documentUploads[`identity_${member.id}`] ??= demo.documentUploads[`identity_${sample.id}`]
+    }
+  }
+
+  const c = state.sectionC
+  if (c.unearned.length === 0) c.noUnearnedIncome = true
+  if (c.contributions.length === 0) c.noContributions = true
+  if (c.otherIncome.length === 0) c.noOtherIncome = true
+  c.changedOrStoppedJobLast3Months ||= demo.sectionC.changedOrStoppedJobLast3Months
+  c.isStudent ||= demo.sectionC.isStudent
+  if (!c.paysForCare && c.careExpenses.length === 0) {
+    c.paysForCare = demo.sectionC.paysForCare
+    c.careExpenses = demo.sectionC.careExpenses
+    state.documentUploads.dependent_care ??= demo.documentUploads.dependent_care
+  }
+  c.interestedInFamilyPlanningOnly ||= demo.sectionC.interestedInFamilyPlanningOnly
+  c.paysCourtOrderedSupport ||= demo.sectionC.paysCourtOrderedSupport
+
+  const d = state.sectionD
+  d.hasMedicare ||= demo.sectionD.hasMedicare
+  d.hasOtherCommercialInsurance ||= demo.sectionD.hasOtherCommercialInsurance
+  d.jobOffersHealthInsurance ||= demo.sectionD.jobOffersHealthInsurance
+
+  const e = state.sectionE
+  e.monthlyHousingPayment ||= demo.sectionE.monthlyHousingPayment
+  e.paysWaterSeparately ||= demo.sectionE.paysWaterSeparately
+  e.receivesFreeHousingAsPay ||= demo.sectionE.receivesFreeHousingAsPay
+  state.sectionF.inFacilityOrNursingHome ||= demo.sectionF.inFacilityOrNursingHome
+  state.sectionF.isBlindDisabledOrChronicallyIll ||= demo.sectionF.isBlindDisabledOrChronicallyIll
+
+  const g = state.sectionG
+  g.hasRecentMedicalBills ||= demo.sectionG.hasRecentMedicalBills
+  g.hasOlderUnpaidMedicalBills ||= demo.sectionG.hasOlderUnpaidMedicalBills
+  g.movedIntoCountyPast3Months ||= demo.sectionG.movedIntoCountyPast3Months
+  g.hasPendingInjuryLawsuit ||= demo.sectionG.hasPendingInjuryLawsuit
+  g.hasWorkersCompOrCausedInjury ||= demo.sectionG.hasWorkersCompOrCausedInjury
+
+  const h = state.sectionH
+  h.spouseOrParentDeceased ||= demo.sectionH.spouseOrParentDeceased
+  if (h.spouseOrParentDeceased === 'no' && !h.parentLivesOutsideHome) {
+    h.parentLivesOutsideHome = demo.sectionH.parentLivesOutsideHome
+    h.parentGoodCauseFear = demo.sectionH.parentGoodCauseFear
+  }
+  h.marriedToSpouseOutsideHome ||= demo.sectionH.marriedToSpouseOutsideHome
+}
+
 /**
  * Field-by-field Slate verification mapping.
  * Preserves unrelated manual entries and drops only fields owned by scopes
@@ -1130,6 +1198,7 @@ export function applySlateDataToMedicaid(
   prevState: MedicaidFormState,
   prevMeta: SlateMeta,
   nextData: AgencyData,
+  demoProfile?: 'standard_family',
 ): { nextState: MedicaidFormState; nextMeta: SlateMeta } {
   const nextMeta: SlateMeta = {}
   for (const [scope, rec] of Object.entries(nextData) as [keyof SlateMeta, Record<string, unknown>][]) {
@@ -1241,6 +1310,8 @@ export function applySlateDataToMedicaid(
     next.sectionC.noEarningsFromWork = false
     next.sectionC.earnings = [verifiedRow, ...manualRows]
   }
+
+  if (demoProfile === 'standard_family') fillFictionalFamilyAnswers(next)
 
   next = syncDerivedCollections(next)
   return { nextState: next, nextMeta }

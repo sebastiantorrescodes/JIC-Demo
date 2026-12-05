@@ -19,7 +19,7 @@ from medicaid_validation import (
     is_structured_medicaid_form,
     validate_medicaid_form,
 )
-from seed_data import SCOPES
+from seed_data import DEMO_USER_ID, SCOPES
 from sources import verify_scopes
 from store import db, new_id, now_iso
 
@@ -115,7 +115,7 @@ def get_data(authorization: str | None = Header(default=None)):
         details={"consent_id": consent["id"], "scopes": consent["scopes"]},
     )
     # Only the consented scopes are ever returned.
-    return {
+    response = {
         "consent_id": consent["id"],
         "data": {
             s: {
@@ -127,6 +127,13 @@ def get_data(authorization: str | None = Header(default=None)):
             if s in consent["scopes"]
         },
     }
+    if (
+        consent["agency_id"] == "medicaid"
+        and consent["user_id"] == DEMO_USER_ID
+        and {"identity", "residency", "household", "income", "tax"} <= response["data"].keys()
+    ):
+        response["medicaid_demo_profile"] = "standard_family"
+    return response
 
 
 class ApplicationBody(BaseModel):
