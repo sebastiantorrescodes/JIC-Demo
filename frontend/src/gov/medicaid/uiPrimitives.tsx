@@ -420,7 +420,10 @@ export function StepNavFooter({
 
       <button
         type={isLastStep ? 'submit' : 'button'}
-        onClick={isLastStep ? undefined : onNext}
+        onClick={isLastStep ? undefined : (event) => {
+          event.preventDefault()
+          onNext()
+        }}
         disabled={submitting}
         className="ml-auto inline-flex items-center gap-2 rounded bg-gov-600 px-6 py-3 font-semibold text-white transition hover:bg-gov-700 focus:outline-none focus:ring-4 focus:ring-gov-100 disabled:opacity-60"
       >

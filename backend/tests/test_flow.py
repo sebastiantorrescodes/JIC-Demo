@@ -92,3 +92,21 @@ def test_second_program_reuses_verified_records():
     ).json()
     reused = {v["scope"]: v["reused"] for v in r["verified"]}
     assert reused == {"identity": True, "income": True, "tax": False}
+
+
+def test_medicaid_demo_profile_requires_all_medicaid_scopes():
+    session = login()
+    scopes = ["identity", "residency", "household", "income", "tax"]
+    auth, _ = connect("medicaid", scopes, session)
+    payload = client.get("/api/agency/data", headers=auth).json()
+    assert payload["medicaid_demo_profile"] == "standard_family"
+    assert set(payload["data"]) == set(scopes)
+
+    auth, _ = connect("medicaid", ["identity", "income"], session)
+    payload = client.get("/api/agency/data", headers=auth).json()
+    assert "medicaid_demo_profile" not in payload
+    assert set(payload["data"]) == {"identity", "income"}
+
+    auth, _ = connect("housing", scopes, session)
+    payload = client.get("/api/agency/data", headers=auth).json()
+    assert "medicaid_demo_profile" not in payload

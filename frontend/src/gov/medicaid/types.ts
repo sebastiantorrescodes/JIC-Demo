@@ -704,10 +704,6 @@ export function createEmptyMember(overrides: Partial<HouseholdMember> = {}): Hou
   }
 }
 
-export function todayIsoDate(): string {
-  return new Date().toISOString().slice(0, 10)
-}
-
 export function createInitialMedicaidState(): MedicaidFormState {
   return {
     sectionA: {
@@ -940,9 +936,9 @@ export function createInitialMedicaidState(): MedicaidFormState {
       adultSignatures: [],
       suppCertificationAgreed: false,
       suppApplicantSignature: '',
-      suppApplicantDate: todayIsoDate(),
+      suppApplicantDate: '',
       suppSpouseSignature: '',
-      suppSpouseDate: todayIsoDate(),
+      suppSpouseDate: '',
       signedDigest: '',
     },
     documentUploads: {},
@@ -987,7 +983,6 @@ export const DEMO_SCENARIOS: DemoScenarioMeta[] = [
 
 export function buildDemoScenario(id: DemoScenarioId): MedicaidFormState {
   const base = createInitialMedicaidState()
-  const today = todayIsoDate()
 
   if (id === 'standard_family') {
     base.sectionA = {
@@ -1155,18 +1150,6 @@ export function buildDemoScenario(id: DemoScenarioId): MedicaidFormState {
       identity_member_3: 'birth-cert-mateo-alvarez.pdf',
       income_current: 'riverbend-paystubs-last-4-weeks.pdf',
       dependent_care: 'sunshine-daycare-receipt.pdf',
-    }
-    base.sectionJ = {
-      ...base.sectionJ,
-      readTermsAndRights: true,
-      adultSignatures: [
-        {
-          id: 'sig_member_1',
-          signerLabel: 'Maria Elena Alvarez',
-          signatureName: 'Maria Elena Alvarez',
-          dateSigned: today,
-        },
-      ],
     }
     return base
   }
@@ -1382,23 +1365,6 @@ export function buildDemoScenario(id: DemoScenarioId): MedicaidFormState {
       recent_medical_bills: 'brookside-clinic-bills-oct-nov.pdf',
       supp_life_insurance: 'heartland-life-policy-hml90231.pdf',
       supp_burial_assets: 'prepaid-funeral-agreement-vance.pdf',
-    }
-    base.sectionJ = {
-      ...base.sectionJ,
-      readTermsAndRights: true,
-      adultSignatures: [
-        {
-          id: 'sig_member_1',
-          signerLabel: 'Arthur James Vance',
-          signatureName: 'Arthur James Vance',
-          dateSigned: today,
-        },
-      ],
-      suppCertificationAgreed: true,
-      suppApplicantSignature: 'Arthur James Vance',
-      suppApplicantDate: today,
-      suppSpouseSignature: 'Clara Vance',
-      suppSpouseDate: today,
     }
     return base
   }
@@ -1667,23 +1633,6 @@ export function buildDemoScenario(id: DemoScenarioId): MedicaidFormState {
       supp_facility_deposit: 'oakridge-deposit-agreement.pdf',
       supp_tax_returns_4yr: 'federal-1040-returns-2022-2025.pdf',
     }
-    base.sectionJ = {
-      ...base.sectionJ,
-      readTermsAndRights: true,
-      adultSignatures: [
-        {
-          id: 'sig_member_1',
-          signerLabel: 'Eleanor Marie Vance (or Authorized Representative)',
-          signatureName: 'David Vance, Authorized Representative',
-          dateSigned: today,
-        },
-      ],
-      suppCertificationAgreed: true,
-      suppApplicantSignature: 'David Vance, Authorized Representative',
-      suppApplicantDate: today,
-      suppSpouseSignature: '',
-      suppSpouseDate: '',
-    }
     return base
   }
 
@@ -1764,18 +1713,6 @@ export function buildDemoScenario(id: DemoScenarioId): MedicaidFormState {
     home_address: 'harbor-view-lease.pdf',
     income_current: 'ssa-2026-benefit-letter.pdf',
     medicare_proof: 'medicare-card-robert-chen.pdf',
-  }
-  base.sectionJ = {
-    ...base.sectionJ,
-    readTermsAndRights: true,
-    adultSignatures: [
-      {
-        id: 'sig_member_1',
-        signerLabel: 'Robert K Chen',
-        signatureName: 'Robert K Chen',
-        dateSigned: today,
-      },
-    ],
   }
   return base
 }

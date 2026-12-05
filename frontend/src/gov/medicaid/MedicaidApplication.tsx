@@ -80,10 +80,12 @@ export default function MedicaidApplication({ program }: { program: Program }) {
   const [openingSlate, setOpeningSlate] = useState(false)
   const [accessToken, setAccessToken] = useState<string | null>(null)
   const [slateMeta, setSlateMeta] = useState<SlateMeta>({})
+  const [demoPrefilled, setDemoPrefilled] = useState(false)
 
   const headingRef = useRef<HTMLHeadingElement | null>(null)
   const errorSummaryRef = useRef<HTMLDivElement | null>(null)
   const submitGuardRef = useRef(false)
+  const connectingSlateRef = useRef(false)
 
   const activeSteps = useMemo(() => getActiveSteps(state), [state])
   const routeFlags = useMemo(() => computeRouteFlags(state), [state])
@@ -225,30 +227,39 @@ export default function MedicaidApplication({ program }: { program: Program }) {
   }
 
   async function onSlateSuccess(publicToken: string) {
-    setLinkToken(null)
+    if (connectingSlateRef.current) return
+    connectingSlateRef.current = true
     try {
       const { access_token } = await api<{ access_token: string }>('/agency/exchange', {
         body: { public_token: publicToken },
       })
-      const { data } = await api<{ data: AgencyData }>('/agency/data', { auth: access_token })
-      const { nextState, nextMeta } = applySlateDataToMedicaid(state, slateMeta, data)
+      const { data, medicaid_demo_profile } = await api<{
+        data: AgencyData
+        medicaid_demo_profile?: 'standard_family'
+      }>('/agency/data', { auth: access_token })
+      const profile = !activeScenario && !demoPrefilled ? medicaid_demo_profile : undefined
+      const { nextState, nextMeta } = applySlateDataToMedicaid(state, slateMeta, data, profile)
       setAccessToken(access_token)
       setSlateMeta(nextMeta)
-      setState(nextState)
+      updateMedicaidState(nextState)
+      if (profile) setDemoPrefilled(true)
       setErrors([])
       setApiError('')
     } catch (e) {
       setApiError(e instanceof Error ? e.message : 'Could not retrieve verified data')
+    } finally {
+      connectingSlateRef.current = false
+      setLinkToken(null)
     }
   }
 
   function loadScenario(id: DemoScenarioId) {
     const demo = syncDerivedCollections(buildDemoScenario(id))
-    demo.sectionJ.signedDigest = computeCertifiedAnswersHash(demo)
     setState(demo)
     setActiveScenario(id)
     setSlateMeta({})
     setAccessToken(null)
+    setDemoPrefilled(false)
     setErrors([])
     setApiError('')
     setSignatureInvalidated(false)
@@ -262,6 +273,7 @@ export default function MedicaidApplication({ program }: { program: Program }) {
     setActiveScenario(null)
     setSlateMeta({})
     setAccessToken(null)
+    setDemoPrefilled(false)
     setErrors([])
     setApiError('')
     setSignatureInvalidated(false)
@@ -356,6 +368,9 @@ export default function MedicaidApplication({ program }: { program: Program }) {
             <p className="text-[15px] text-slate-700">
               Verify your identity, address, household, and income instantly with Slate. Verified fields are pre-filled and locked, while preserving any answers you enter manually.
             </p>
+            <p className="mt-1 text-sm text-slate-600">
+              Sharing all categories with the demo account also fills in editable fictional answers and selects sample documents for review.
+            </p>
           </div>
           <button
             type="button"
@@ -378,6 +393,11 @@ export default function MedicaidApplication({ program }: { program: Program }) {
               {verifiedScopes.length} of {program.scopes.length} requested categories verified at the source:{' '}
               {verifiedScopes.map((s) => SCOPE_LABELS[s]).join(', ')}. Verified fields are locked and manual answers are preserved.
             </p>
+            {demoPrefilled && (
+              <p className="mt-1 text-sm text-brand-900/80">
+                Editable fictional answers and sample documents were added for this demo. Review them before signing.
+              </p>
+            )}
           </div>
           <button type="button" onClick={openSlate} className="text-sm font-semibold text-brand-700 underline">
             Reconnect
@@ -540,7 +560,9 @@ export default function MedicaidApplication({ program }: { program: Program }) {
         <ConnectModal
           linkToken={linkToken}
           onSuccess={onSlateSuccess}
-          onClose={() => setLinkToken(null)}
+          onClose={() => {
+            if (!connectingSlateRef.current) setLinkToken(null)
+          }}
         />
       )}
     </GovLayout>
