@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import secrets
 from datetime import datetime, timezone
+from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException
 from pydantic import BaseModel
@@ -20,6 +21,7 @@ from medicaid_validation import (
     validate_medicaid_form,
 )
 from seed_data import DEMO_USER_ID, SCOPES
+from snap_validation import SNAP_SCHEMA_VERSION, validate_snap_form
 from sources import verify_scopes
 from store import db, new_id, now_iso
 
@@ -133,6 +135,12 @@ def get_data(authorization: str | None = Header(default=None)):
         and {"identity", "residency", "household", "income", "tax"} <= response["data"].keys()
     ):
         response["medicaid_demo_profile"] = "standard_family"
+    if (
+        consent["agency_id"] == "snap"
+        and consent["user_id"] == DEMO_USER_ID
+        and {"identity", "residency", "household", "employment", "income"} <= response["data"].keys()
+    ):
+        response["snap_demo_profile"] = "alvarez_family"
     return response
 
 
@@ -140,6 +148,7 @@ class ApplicationBody(BaseModel):
     agency_id: str
     form: dict
     uploaded_documents: list[str] = []
+    request_id: UUID | None = None
 
 
 def application_view(app: dict) -> dict:
@@ -158,6 +167,9 @@ def application_view(app: dict) -> dict:
     if app["agency_id"] == "medicaid" and is_structured_medicaid_form(app.get("form")):
         view["summary"] = build_medicaid_summary(app["form"])
         view.pop("form", None)
+    if app["agency_id"] == "snap" and app["form"].get("schema_version") == SNAP_SCHEMA_VERSION:
+        view["summary"] = {key: app["form"][key] for key in ("schema_version", "form_id", "filing_stage")}
+        view.pop("form", None)
     return view
 
 
@@ -170,12 +182,18 @@ def submit_application(body: ApplicationBody, authorization: str | None = Header
         validation_errors = validate_medicaid_form(body.form)
         if validation_errors:
             raise HTTPException(422, "; ".join(validation_errors))
+    structured_snap = agency["id"] == "snap" and "schema_version" in body.form
+    if structured_snap:
+        validation_errors = validate_snap_form(body.form)
+        if validation_errors:
+            raise HTTPException(422, "; ".join(validation_errors))
     consent = None
     if authorization:
         consent = _consent_for(bearer(authorization))
         if consent["agency_id"] != agency["id"]:
             raise HTTPException(403, "Access token belongs to a different agency")
-    app_id = new_id()
+    request_id = str(body.request_id) if structured_snap and body.request_id else None
+    app_id = request_id or new_id()
     row = {
         "id": app_id,
         "user_id": consent["user_id"] if consent else None,
@@ -189,7 +207,14 @@ def submit_application(body: ApplicationBody, authorization: str | None = Header
         "form": body.form,
         "submitted_at": now_iso(),
     }
-    db.insert("applications", row)
+    if request_id:
+        existing = db.insert_application_once(row)
+        if existing is not None:
+            if any(existing[key] != row[key] for key in ("agency_id", "consent_id", "form", "uploaded_documents")):
+                raise HTTPException(409, "This filing reference was already used.")
+            return application_view(existing)
+    else:
+        db.insert("applications", row)
     if consent:
         audit.log(
             "application.submitted",

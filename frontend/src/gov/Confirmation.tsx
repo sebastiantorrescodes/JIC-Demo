@@ -32,16 +32,22 @@ export default function Confirmation() {
   if (error) return <GovLayout><p className="text-red-700">{error}</p></GovLayout>
   if (!app) return <GovLayout><p>Loading…</p></GovLayout>
 
+  const initialSnap = app.summary?.filing_stage === 'initial'
   return (
     <GovLayout>
       <div className="border-l-8 border-green-700 bg-green-50 p-6">
-        <h1 className="text-3xl font-bold text-green-900">Application submitted</h1>
+        <h1 className="text-3xl font-bold text-green-900">{initialSnap ? 'Initial application filed' : 'Application submitted'}</h1>
         <p className="mt-2 text-lg">
           Your {app.agency.program} application was received on {fmtDateTime(app.submitted_at)}.
         </p>
         <p className="mt-4 text-sm uppercase tracking-wide text-slate-600">Confirmation number</p>
         <p className="font-mono text-2xl font-bold">{app.confirmation_number}</p>
-        {app.summary?.schema_version && (
+        {app.summary?.form_id && (
+          <p className="mt-3 text-sm text-green-900/90">
+            {app.summary.form_id === 'LDSS-5166' ? 'Simplified SNAP application' : 'Standard SNAP application'} ({app.summary.form_id})
+          </p>
+        )}
+        {app.agency.id === 'medicaid' && app.summary?.schema_version && (
           <p className="mt-3 text-sm text-green-900/90">
             {app.summary.msp_only
               ? 'Submitted under Medicare Savings Program (MSP) Only route.'
@@ -61,9 +67,10 @@ export default function Confirmation() {
             Your identity and records were verified electronically ({app.verified_scope_labels.join(', ')}), so a
             caseworker can begin review right away.
           </li>
-        ) : (
+        ) : !initialSnap && (
           <li>A caseworker will manually review the {app.uploaded_documents.length} document(s) you uploaded. This usually takes 2–4 weeks.</li>
         )}
+        {initialSnap && <li>Complete and certify the remaining application during the follow-up process.</li>}
         <li>We may contact you for an interview.</li>
         <li>You'll receive a decision by mail and email.</li>
       </ol>

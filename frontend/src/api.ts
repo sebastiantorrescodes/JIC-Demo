@@ -53,6 +53,8 @@ export type AgencyData = Partial<Record<ScopeId, Record<string, unknown>>>
 
 export interface ApplicationSummary {
   schema_version?: string
+  form_id?: 'LDSS-4826' | 'LDSS-5166'
+  filing_stage?: 'initial' | 'complete'
   msp_only?: boolean
   supplement_a_included?: boolean
   nursing_home_included?: boolean
