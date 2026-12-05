@@ -183,16 +183,26 @@ export default function SnapApplication({ program }: { program: Program }) {
     try {
       const { access_token } = await api<{ access_token: string }>('/agency/exchange', { body: { public_token: publicToken } })
       const result = await api<{ data: AgencyData; snap_demo_profile?: string }>('/agency/data', { auth: access_token })
-      setConnection({ data: result.data, demo: result.snap_demo_profile === 'alvarez_family', token: access_token })
+      const demo = result.snap_demo_profile === 'alvarez_family'
+      setConnection({ data: result.data, demo, token: access_token })
       changeDraft((prev) => prev)
       setErrors([])
+      if (demo) {
+        const filled = getView(draft, result.data, demo)
+        const ready = steps.every(({ id }) => id === 'sign' || validateStep(id, draft, filled).length === 0)
+        if (ready) {
+          setLinkToken(undefined)
+          go('review')
+          return
+        }
+      }
     } catch (error) {
       setApiError(error instanceof Error ? error.message : 'Could not retrieve verified data')
       focus(apiAlert)
     } finally {
       connectGuard.current = false
-      closeSlate()
     }
+    closeSlate()
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -251,7 +261,7 @@ export default function SnapApplication({ program }: { program: Program }) {
               Verify your identity, address, household, employment, and income instantly with Slate. Verified fields are pre-filled and locked, while preserving any answers you enter manually.
             </p>
             <p className="mt-1 text-sm text-slate-600">
-              Sharing all categories with the demo account also fills in editable fictional answers across every section and selects sample documents for review — leaving only Sign and submit for you to complete.
+              Sharing all categories with the demo account also fills in editable fictional answers and selects sample documents so you can review the application before signing.
             </p>
           </div>
           <button ref={connectButton} type="button" onClick={openSlate} disabled={openingSlate || submitting}
