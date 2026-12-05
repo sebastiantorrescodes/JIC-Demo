@@ -143,8 +143,9 @@ export default function MedicaidApplication({ program }: { program: Program }) {
 
   function focusHeading() {
     requestAnimationFrame(() => {
-      headingRef.current?.focus()
-      headingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      const heading = headingRef.current
+      heading?.focus({ preventScroll: true })
+      heading?.parentElement?.scrollIntoView({ block: 'start' })
     })
   }
 
