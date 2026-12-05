@@ -205,3 +205,60 @@ def test_snap_representative_certification_matches_form_rules():
     assert response.status_code == 200, response.text
     assert response.json()["summary"]["form_id"] == "LDSS-5166"
     assert "form" not in response.json()
+
+
+def test_applicant_only_estimates_and_agency_isolation():
+    assert client.get("/api/me/estimates").status_code == 401
+
+    session = login()
+    initial = client.get("/api/me/estimates", headers=session)
+    assert initial.status_code == 200
+    body = initial.json()
+    progs = {p["id"]: p for p in body["programs"]}
+    assert [p["id"] for p in body["programs"]] == ["medicaid", "snap", "housing"]
+    assert progs["medicaid"]["status_label"] == "Likely eligible · Ready to apply"
+    assert progs["snap"]["status_label"] == "May qualify · 1 question left"
+    assert progs["snap"]["ready_count"] == 4 and progs["snap"]["total_count"] == 5
+    assert progs["housing"]["status_label"] == "May qualify · 2 details needed"
+    assert progs["housing"]["ready_count"] == 4 and progs["housing"]["total_count"] == 6
+
+    # Viewing estimates must not mark unverified records as verified.
+    me = client.get("/api/me", headers=session).json()
+    assert all(r["status"] == "unverified" for r in me["records"])
+
+    # Answering private questions updates citizen estimates without leaking to agencies.
+    updated = client.put(
+        "/api/me/estimates/answers",
+        headers=session,
+        json={"shared_meals": "yes", "monthly_rent": 1180, "utilities_separate": "yes"},
+    )
+    assert updated.status_code == 200
+    u_progs = {p["id"]: p for p in updated.json()["programs"]}
+    assert u_progs["snap"]["status_label"] == "Likely eligible · Ready to apply"
+    assert u_progs["snap"]["ready_count"] == 5
+    assert u_progs["housing"]["status_label"] == "May qualify · Ready to apply"
+    assert u_progs["housing"]["ready_count"] == 6
+
+    # Agency tokens cannot read citizen estimates, and agency payloads never include them.
+    agency_auth, _ = connect("snap", ["identity", "residency", "household", "employment", "income"], session)
+    assert client.get("/api/me/estimates", headers=agency_auth).status_code == 401
+
+    agency_data = client.get("/api/agency/data", headers=agency_auth).json()
+    assert "estimates" not in agency_data
+    assert "shared_meals" not in str(agency_data)
+
+    app_res = client.post("/api/agency/applications", json={"agency_id": "snap", "form": {"phone": "555"}}, headers=agency_auth).json()
+    assert "estimates" not in app_res
+    assert "shared_meals" not in str(app_res)
+
+    # Verified scopes now show Verified badges in the citizen's estimate details.
+    after_verify = client.get("/api/me/estimates", headers=session).json()
+    snap_factors = {f["id"]: f for f in next(p for p in after_verify["programs"] if p["id"] == "snap")["factors"]}
+    assert snap_factors["snap_id"]["kind"] == "verified"
+    assert snap_factors["snap_id"]["badge_label"] == "✓ Verified · DMV"
+
+    # Demo reset clears private estimate answers.
+    assert client.post("/api/demo/reset").status_code == 200
+    fresh_session = login()
+    reset_est = client.get("/api/me/estimates", headers=fresh_session).json()
+    assert reset_est["answers"] == {"shared_meals": None, "monthly_rent": None, "utilities_separate": None}

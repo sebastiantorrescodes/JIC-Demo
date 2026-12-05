@@ -116,6 +116,44 @@ export interface AuditEntry {
   agency: { name: string; short: string } | null
 }
 
+export type EstimateQuestionKey = 'shared_meals' | 'monthly_rent' | 'utilities_separate'
+
+export interface EstimateAnswers {
+  shared_meals: 'yes' | 'no' | null
+  monthly_rent: number | null
+  utilities_separate: 'yes' | 'included' | null
+}
+
+export interface EstimateFactor {
+  id: string
+  icon: string
+  label: string
+  detail: string
+  kind: 'verified' | 'connected' | 'self_reported' | 'question' | 'agency'
+  badge_label: string
+  question_key: EstimateQuestionKey | null
+}
+
+export interface ProgramEstimate {
+  id: string
+  name: string
+  purpose: string
+  agency_name: string
+  status_label: string
+  status_tone: 'green' | 'amber'
+  ready_count: number
+  total_count: number
+  ready_label: string
+  summary: string
+  footer_note: string
+  factors: EstimateFactor[]
+}
+
+export interface EstimatesResponse {
+  answers: EstimateAnswers
+  programs: ProgramEstimate[]
+}
+
 const SESSION_KEY = 'slate_session'
 
 export const session = {

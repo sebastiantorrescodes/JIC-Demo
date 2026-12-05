@@ -134,12 +134,32 @@ def _make_store():
 
 db = _make_store()
 
+# Applicant-private self-check answers used only for citizen-side benefit estimates.
+# Never stored in agency-accessible tables or returned by /api/agency/* endpoints.
+private_estimate_answers: dict[str, dict[str, Any]] = {}
+
+
+def get_estimate_answers(user_id: str) -> dict[str, Any]:
+    base = {"shared_meals": None, "monthly_rent": None, "utilities_separate": None}
+    saved = private_estimate_answers.get(user_id)
+    return {**base, **copy.deepcopy(saved)} if saved else base
+
+
+def set_estimate_answers(user_id: str, patch: dict[str, Any]) -> dict[str, Any]:
+    cur = get_estimate_answers(user_id)
+    for k in ("shared_meals", "monthly_rent", "utilities_separate"):
+        if k in patch:
+            cur[k] = patch[k]
+    private_estimate_answers[user_id] = cur
+    return copy.deepcopy(cur)
+
 
 def seed(reset: bool = True) -> None:
     """Load the fictional demo data. With reset, wipes every table first."""
     import seed_data as s
 
     if reset:
+        private_estimate_answers.clear()
         for t in TABLES:
             db.delete_all(t)
     for a in s.AGENCIES:

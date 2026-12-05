@@ -1,8 +1,17 @@
 import { useState } from 'react'
-import type { ReactNode } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api, fmtDate, fmtDateTime, money, timeAgo } from '../api.ts'
-import type { Application, AuditEntry, Consent, RecordSummary } from '../api.ts'
+import type {
+  Application,
+  AuditEntry,
+  Consent,
+  EstimateAnswers,
+  EstimateFactor,
+  EstimateQuestionKey,
+  EstimatesResponse,
+  RecordSummary,
+} from '../api.ts'
 import { Badge, Icon, Spinner } from '../components/ui.tsx'
 import type { DashboardData, TabId } from './Dashboard.tsx'
 
@@ -84,15 +93,406 @@ export function OverviewTab({ data, go }: { data: DashboardData; go: (t: TabId) 
         </Card>
       </div>
 
-      {data.applications.length === 0 && (
-        <Card className="mt-6 flex items-center justify-between gap-4 bg-brand-50 ring-brand-200">
-          <p className="text-sm text-brand-900">You haven't applied to any programs with Slate yet.</p>
-          <Link to="/gov" className="whitespace-nowrap rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">
-            Find benefits
+      <Card className="mt-6 flex flex-col gap-4 bg-brand-50 ring-brand-200 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm font-semibold text-brand-900">See which benefits you may qualify for</p>
+          <p className="mt-0.5 text-sm text-brand-900/80">
+            Private, plain-language estimates based on your records — never shared with agencies.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => go('estimates')}
+            className="whitespace-nowrap rounded-xl bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+          >
+            View benefit estimates
+          </button>
+          <Link
+            to="/gov"
+            className="whitespace-nowrap rounded-xl bg-white px-4 py-2 text-sm font-semibold text-brand-800 ring-1 ring-brand-200 hover:bg-brand-100/50"
+          >
+            Benefits portal ↗
           </Link>
-        </Card>
-      )}
+        </div>
+      </Card>
     </>
+  )
+}
+
+/* ---------- Benefit estimates (applicant-only) ---------- */
+
+export function EstimatesTab({
+  data,
+  onUpdate,
+}: {
+  data: DashboardData
+  onUpdate: (next: EstimatesResponse) => void
+}) {
+  const { programs, answers } = data.estimates
+  const [selectedId, setSelectedId] = useState<string>(
+    () => programs.find((p) => p.id === 'snap')?.id ?? programs[0]?.id ?? 'medicaid',
+  )
+  const [editingKey, setEditingKey] = useState<EstimateQuestionKey | null>(null)
+  const [rentDraft, setRentDraft] = useState<string>(() =>
+    answers.monthly_rent !== null ? String(answers.monthly_rent) : '',
+  )
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+
+  const selected = programs.find((p) => p.id === selectedId) ?? programs[0]
+
+  async function saveAnswer(patch: Partial<EstimateAnswers>) {
+    setSaving(true)
+    setSaveError('')
+    try {
+      const next = await api<EstimatesResponse>('/me/estimates/answers', {
+        method: 'PUT',
+        auth: 'session',
+        body: patch,
+      })
+      onUpdate(next)
+      setEditingKey(null)
+    } catch (e) {
+      setSaveError(e instanceof Error ? e.message : 'Could not save answer')
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function startEdit(key: EstimateQuestionKey) {
+    setSaveError('')
+    if (key === 'monthly_rent') {
+      setRentDraft(answers.monthly_rent !== null ? String(answers.monthly_rent) : '')
+    }
+    setEditingKey(key)
+  }
+
+  function submitRent(e: FormEvent) {
+    e.preventDefault()
+    const parsed = Number(rentDraft)
+    if (!rentDraft.trim() || Number.isNaN(parsed) || parsed < 0) {
+      setSaveError('Enter a valid monthly rent amount.')
+      return
+    }
+    void saveAnswer({ monthly_rent: Math.round(parsed * 100) / 100 })
+  }
+
+  if (!selected) return null
+
+  return (
+    <>
+      <Title
+        sub={
+          <span className="inline-flex items-center gap-1.5">
+            <Icon name="lock" className="h-3.5 w-3.5 flex-none text-slate-500" />
+            <span>Private to you — nothing is shared with agencies unless you choose to apply.</span>
+          </span>
+        }
+      >
+        Benefit eligibility estimates
+      </Title>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        {programs.map((p) => {
+          const active = p.id === selected.id
+          return (
+            <button
+              key={p.id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                setSelectedId(p.id)
+                setEditingKey(null)
+                setSaveError('')
+              }}
+              className={`flex flex-col rounded-2xl bg-white p-5 text-left shadow-sm transition ${
+                active ? 'ring-2 ring-brand-600' : 'ring-1 ring-slate-200 hover:ring-brand-300'
+              }`}
+            >
+              <div>
+                <h2 className="text-base font-semibold tracking-tight text-ink">{p.name}</h2>
+                <p className="mt-0.5 text-xs text-slate-500">{p.purpose}</p>
+              </div>
+
+              <div className="mt-3.5">
+                <Badge tone={p.status_tone}>{p.status_label}</Badge>
+              </div>
+
+              <div className="mt-3.5 flex gap-1.5" aria-hidden="true">
+                {Array.from({ length: p.total_count }).map((_, i) => (
+                  <span
+                    key={i}
+                    className={`h-1.5 flex-1 rounded-full transition-colors ${
+                      i < p.ready_count ? 'bg-brand-600' : 'bg-slate-200'
+                    }`}
+                  />
+                ))}
+              </div>
+              <p className="mt-2 text-xs font-medium text-slate-500">{p.ready_label}</p>
+
+              <p className="mt-2 flex-1 text-sm text-slate-700">{p.summary}</p>
+
+              <span
+                className={`mt-4 inline-flex items-center gap-1 text-xs font-semibold ${
+                  active ? 'text-brand-700' : 'text-slate-600'
+                }`}
+              >
+                {active ? (
+                  <>Selected ↓</>
+                ) : (
+                  <>
+                    View details <Icon name="arrow" className="h-3.5 w-3.5" />
+                  </>
+                )}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      <Card className="mt-5 overflow-hidden p-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-4">
+          <h3 className="text-base font-semibold tracking-tight">{selected.name} details</h3>
+          <span className="text-xs text-slate-500">{selected.agency_name}</span>
+        </div>
+
+        {saveError && (
+          <p className="border-b border-red-100 bg-red-50 px-5 py-2.5 text-xs text-red-700" role="alert">
+            {saveError}
+          </p>
+        )}
+
+        <ul className="divide-y divide-slate-100">
+          {selected.factors.map((f) => (
+            <FactorRow
+              key={f.id}
+              factor={f}
+              isEditing={f.question_key !== null && editingKey === f.question_key}
+              answers={answers}
+              rentDraft={rentDraft}
+              setRentDraft={setRentDraft}
+              saving={saving}
+              onStartEdit={startEdit}
+              onCancelEdit={() => {
+                setEditingKey(null)
+                setSaveError('')
+              }}
+              onSaveAnswer={(patch) => void saveAnswer(patch)}
+              onSubmitRent={submitRent}
+            />
+          ))}
+        </ul>
+
+        <div className="flex flex-col gap-3 border-t border-slate-100 bg-slate-50/70 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-slate-600">{selected.footer_note}</p>
+          <Link
+            to={`/gov/apply/${selected.id}`}
+            className="inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-700"
+          >
+            Apply on Benefits Portal <span aria-hidden="true">↗</span>
+          </Link>
+        </div>
+      </Card>
+    </>
+  )
+}
+
+function FactorRow({
+  factor,
+  isEditing,
+  answers,
+  rentDraft,
+  setRentDraft,
+  saving,
+  onStartEdit,
+  onCancelEdit,
+  onSaveAnswer,
+  onSubmitRent,
+}: {
+  factor: EstimateFactor
+  isEditing: boolean
+  answers: EstimateAnswers
+  rentDraft: string
+  setRentDraft: (v: string) => void
+  saving: boolean
+  onStartEdit: (k: EstimateQuestionKey) => void
+  onCancelEdit: () => void
+  onSaveAnswer: (patch: Partial<EstimateAnswers>) => void
+  onSubmitRent: (e: FormEvent) => void
+}) {
+  const iconStyle =
+    factor.kind === 'question'
+      ? 'bg-amber-50 text-amber-700'
+      : factor.kind === 'agency'
+        ? 'bg-slate-100 text-slate-500'
+        : 'bg-brand-50 text-brand-700'
+
+  return (
+    <li className="px-5 py-3.5">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div className="flex min-w-0 flex-1 items-start gap-3 sm:items-center">
+          <span className={`mt-0.5 flex h-8 w-8 flex-none items-center justify-center rounded-lg sm:mt-0 ${iconStyle}`}>
+            <Icon name={factor.icon} className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-medium text-ink">{factor.label}</p>
+            <p className="text-xs text-slate-500">{factor.detail}</p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 pl-11 sm:pl-0">
+          {(factor.kind === 'verified' || factor.kind === 'connected') && (
+            <Badge tone="green">{factor.badge_label}</Badge>
+          )}
+          {factor.kind === 'agency' && <Badge tone="gray">{factor.badge_label}</Badge>}
+          {factor.kind === 'self_reported' && factor.question_key && (
+            <>
+              <Badge tone="accent">{factor.badge_label}</Badge>
+              {!isEditing && (
+                <button
+                  type="button"
+                  onClick={() => onStartEdit(factor.question_key!)}
+                  className="text-xs font-medium text-brand-700 hover:underline"
+                >
+                  Edit
+                </button>
+              )}
+            </>
+          )}
+          {factor.kind === 'question' && factor.question_key && !isEditing && (
+            <button
+              type="button"
+              onClick={() => onStartEdit(factor.question_key!)}
+              className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-200 transition hover:bg-amber-100"
+            >
+              Answer now <Icon name="arrow" className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {isEditing && factor.question_key === 'shared_meals' && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 pl-11">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onSaveAnswer({ shared_meals: 'yes' })}
+            className="rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+          >
+            Yes, we share meals
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onSaveAnswer({ shared_meals: 'no' })}
+            className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-60"
+          >
+            No, separate meals
+          </button>
+          {answers.shared_meals !== null && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onSaveAnswer({ shared_meals: null })}
+              className="px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-ink"
+            >
+              Clear
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onCancelEdit}
+            className="px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-ink"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+
+      {isEditing && factor.question_key === 'monthly_rent' && (
+        <form onSubmit={onSubmitRent} className="mt-3 flex flex-wrap items-center gap-2 pl-11">
+          <label className="relative flex items-center">
+            <span className="pointer-events-none absolute left-3 text-xs text-slate-500">$</span>
+            <input
+              type="number"
+              min="0"
+              step="1"
+              placeholder="1180"
+              value={rentDraft}
+              onChange={(e) => setRentDraft(e.target.value)}
+              aria-label="Monthly rent in dollars"
+              className="w-32 rounded-xl border border-slate-300 py-1.5 pl-6 pr-3 text-sm outline-none focus:border-brand-600 focus:ring-4 focus:ring-brand-100"
+              autoFocus
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+          >
+            Save
+          </button>
+          {answers.monthly_rent !== null && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onSaveAnswer({ monthly_rent: null })}
+              className="px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-ink"
+            >
+              Clear
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onCancelEdit}
+            className="px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-ink"
+          >
+            Cancel
+          </button>
+        </form>
+      )}
+
+      {isEditing && factor.question_key === 'utilities_separate' && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 pl-11">
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onSaveAnswer({ utilities_separate: 'yes' })}
+            className="rounded-xl bg-brand-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+          >
+            Yes, paid separately
+          </button>
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => onSaveAnswer({ utilities_separate: 'included' })}
+            className="rounded-xl bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 ring-1 ring-slate-300 hover:bg-slate-50 disabled:opacity-60"
+          >
+            Included in rent
+          </button>
+          {answers.utilities_separate !== null && (
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => onSaveAnswer({ utilities_separate: null })}
+              className="px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-ink"
+            >
+              Clear
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={saving}
+            onClick={onCancelEdit}
+            className="px-2 py-1.5 text-xs font-medium text-slate-500 hover:text-ink"
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+    </li>
   )
 }
 

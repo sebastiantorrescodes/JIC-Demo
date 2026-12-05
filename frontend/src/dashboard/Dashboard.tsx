@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link } from 'react-router'
 import { api, ApiError, session } from '../api.ts'
-import type { Application, AuditEntry, Consent, RecordSummary, Source, User } from '../api.ts'
+import type { Application, AuditEntry, Consent, EstimatesResponse, RecordSummary, Source, User } from '../api.ts'
 import { DemoRibbon, Icon, Spinner, SlateLogo } from '../components/ui.tsx'
-import { ActivityTab, ApplicationsTab, InfoTab, OverviewTab, PermissionsTab, SourcesTab } from './tabs.tsx'
+import { ActivityTab, ApplicationsTab, EstimatesTab, InfoTab, OverviewTab, PermissionsTab, SourcesTab } from './tabs.tsx'
 
 export interface DashboardData {
   user: User
@@ -13,10 +13,12 @@ export interface DashboardData {
   applications: Application[]
   consents: Consent[]
   audit: AuditEntry[]
+  estimates: EstimatesResponse
 }
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: 'grid' },
+  { id: 'estimates', label: 'Benefit estimates', icon: 'estimates' },
   { id: 'info', label: 'My information', icon: 'id' },
   { id: 'sources', label: 'Data sources', icon: 'link' },
   { id: 'applications', label: 'Applications', icon: 'file' },
@@ -33,14 +35,15 @@ export default function Dashboard() {
 
   const load = useCallback(async () => {
     try {
-      const [me, sources, applications, consents, audit] = await Promise.all([
+      const [me, sources, applications, consents, audit, estimates] = await Promise.all([
         api<{ user: User; records: RecordSummary[] }>('/me', { auth: 'session' }),
         api<Source[]>('/me/sources', { auth: 'session' }),
         api<Application[]>('/me/applications', { auth: 'session' }),
         api<Consent[]>('/me/consents', { auth: 'session' }),
         api<AuditEntry[]>('/me/audit', { auth: 'session' }),
+        api<EstimatesResponse>('/me/estimates', { auth: 'session' }),
       ])
-      setData({ ...me, sources, applications, consents, audit })
+      setData({ ...me, sources, applications, consents, audit, estimates })
       setError('')
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setSignedIn(false)
@@ -125,6 +128,12 @@ export default function Dashboard() {
           ) : (
             <div key={tab} className="animate-rise">
               {tab === 'overview' && <OverviewTab data={data} go={setTab} />}
+              {tab === 'estimates' && (
+                <EstimatesTab
+                  data={data}
+                  onUpdate={(estimates) => setData((prev) => (prev ? { ...prev, estimates } : prev))}
+                />
+              )}
               {tab === 'info' && <InfoTab data={data} />}
               {tab === 'sources' && <SourcesTab data={data} />}
               {tab === 'applications' && <ApplicationsTab data={data} />}
