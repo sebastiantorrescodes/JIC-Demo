@@ -7,9 +7,11 @@ export function StepProgressHeader({
   steps,
   routeBadge,
   headingRef,
+  applicationLabel = 'Medicaid application',
 }: {
   currentIndex: number
-  steps: StepDefinition[]
+  steps: readonly Pick<StepDefinition, 'title' | 'sourceRef'>[]
+  applicationLabel?: string
   routeBadge?: string
   headingRef: React.RefObject<HTMLHeadingElement | null>
 }) {
@@ -37,7 +39,7 @@ export function StepProgressHeader({
 
       <div
         role="progressbar"
-        aria-label={`Medicaid application progress: Step ${stepNum} of ${total}`}
+        aria-label={`${applicationLabel} progress: Step ${stepNum} of ${total}`}
         aria-valuenow={stepNum}
         aria-valuemin={1}
         aria-valuemax={total}
@@ -383,6 +385,7 @@ export function StepNavFooter({
   onPrevious,
   onNext,
   onReturnToReview,
+  submitLabel = 'Submit application',
 }: {
   canGoPrevious: boolean
   isLastStep: boolean
@@ -391,6 +394,7 @@ export function StepNavFooter({
   onPrevious: () => void
   onNext: () => void
   onReturnToReview: () => void
+  submitLabel?: string
 }) {
   return (
     <div className="mt-10 flex flex-wrap items-center justify-between gap-3 border-t border-slate-300 pt-6">
@@ -428,7 +432,7 @@ export function StepNavFooter({
         className="ml-auto inline-flex items-center gap-2 rounded bg-gov-600 px-6 py-3 font-semibold text-white transition hover:bg-gov-700 focus:outline-none focus:ring-4 focus:ring-gov-100 disabled:opacity-60"
       >
         {isLastStep ? (
-          submitting ? 'Submitting…' : 'Submit application'
+          submitting ? 'Submitting…' : submitLabel
         ) : (
           <>
             Next

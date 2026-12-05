@@ -7,6 +7,7 @@ import { Icon, Spinner, SlateMark } from '../components/ui.tsx'
 import ConnectModal from '../connect/ConnectModal.tsx'
 import GovLayout from './GovLayout.tsx'
 import MedicaidApplication from './medicaid/MedicaidApplication.tsx'
+import SnapApplication from './snap/SnapApplication.tsx'
 import { DOC_EXAMPLES, DOC_LABELS, FIELDS, PROGRAMS } from './programs.ts'
 
 type Meta = Partial<Record<ScopeId, { by: string; at: string }>>
@@ -39,6 +40,10 @@ export default function Application() {
 
   if (program.id === 'medicaid') {
     return <MedicaidApplication program={program} />
+  }
+
+  if (program.id === 'snap') {
+    return <SnapApplication program={program} />
   }
 
   const verifiedScopes = Object.keys(meta) as ScopeId[]

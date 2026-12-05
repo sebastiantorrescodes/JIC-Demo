@@ -11,6 +11,7 @@ import copy
 import os
 import uuid
 from datetime import datetime, timezone
+from threading import Lock
 from typing import Any
 
 from dotenv import load_dotenv
@@ -45,10 +46,18 @@ class MemoryStore:
 
     def __init__(self) -> None:
         self.tables: dict[str, list[dict]] = {t: [] for t in TABLES}
+        self._application_lock = Lock()
 
     def insert(self, table: str, row: dict) -> dict:
         self.tables[table].append(copy.deepcopy(row))
         return copy.deepcopy(row)
+
+    def insert_application_once(self, row: dict) -> dict | None:
+        with self._application_lock:
+            previous = self.get("applications", id=row["id"])
+            if previous is None:
+                self.insert("applications", row)
+            return previous
 
     def select(self, table: str, **eq: Any) -> list[dict]:
         return [
@@ -89,6 +98,12 @@ class SupabaseStore:
     def insert(self, table: str, row: dict) -> dict:
         res = self.client.table(table).insert(row).execute()
         return res.data[0]
+
+    def insert_application_once(self, row: dict) -> dict | None:
+        result = self.client.table("applications").upsert(
+            row, on_conflict="id", ignore_duplicates=True,
+        ).execute()
+        return None if result.data else self.get("applications", id=row["id"])
 
     def select(self, table: str, **eq: Any) -> list[dict]:
         q = self._filtered(self.client.table(table).select("*"), eq)

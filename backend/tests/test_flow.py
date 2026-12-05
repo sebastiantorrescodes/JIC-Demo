@@ -110,3 +110,98 @@ def test_medicaid_demo_profile_requires_all_medicaid_scopes():
     auth, _ = connect("housing", scopes, session)
     payload = client.get("/api/agency/data", headers=auth).json()
     assert "medicaid_demo_profile" not in payload
+
+
+def test_snap_demo_profile_requires_full_snap_consent():
+    auth, _ = connect("snap", ["identity", "income"], login())
+    payload = client.get("/api/agency/data", headers=auth).json()
+    assert "snap_demo_profile" not in payload
+    assert set(payload["data"]) == {"identity", "income"}
+
+    scopes = ["identity", "residency", "household", "employment", "income"]
+    auth, _ = connect("snap", scopes, login())
+    payload = client.get("/api/agency/data", headers=auth).json()
+    assert payload["snap_demo_profile"] == "alvarez_family"
+    assert set(payload["data"]) == set(scopes)
+
+
+def test_snap_initial_filing_retries_and_does_not_expose_answers():
+    from uuid import uuid4
+
+    payload = {
+        "agency_id": "snap",
+        "request_id": str(uuid4()),
+        "form": {
+            "schema_version": "snap-v1",
+            "form_id": "LDSS-4826",
+            "filing_stage": "initial",
+            "answers": {"name": "Fictional Applicant", "noAddress": "Yes", "filingType": "Applying", "filingMode": "File now"},
+            "signatures": {"filingSignature": "Fictional Applicant", "filingDate": "2026-01-01"},
+        },
+    }
+    for _ in range(2):
+        response = client.post("/api/agency/applications", json=payload)
+        assert response.status_code == 200, response.text
+        assert response.json()["id"] == payload["request_id"]
+        assert response.json()["summary"]["filing_stage"] == "initial"
+        assert "form" not in response.json()
+    assert len(store.db.select("applications")) == 1
+    read = client.get(f"/api/agency/applications/{payload['request_id']}")
+    assert "form" not in read.json()
+
+    payload["form"]["signatures"]["filingSignature"] = "Someone Else"
+    assert client.post("/api/agency/applications", json=payload).status_code == 409
+
+
+def test_snap_rejects_unsigned_and_incomplete_recertification():
+    payload = {
+        "agency_id": "snap",
+        "form": {
+            "schema_version": "snap-v1",
+            "form_id": "LDSS-5166",
+            "filing_stage": "initial",
+            "answers": {"filingType": "Recertifying", "name": "A Person", "noAddress": "Yes"},
+            "signatures": {"filingSignature": "A Person", "filingDate": "2026-01-01"},
+        },
+    }
+    response = client.post("/api/agency/applications", json=payload)
+    assert response.status_code == 422
+    assert "recertification" in response.json()["detail"].lower()
+
+    payload["form"]["filing_stage"] = "complete"
+    payload["form"]["signatures"] = {}
+    response = client.post("/api/agency/applications", json=payload)
+    assert response.status_code == 422
+    assert "certification" in response.json()["detail"].lower()
+
+
+def test_snap_representative_certification_matches_form_rules():
+    form = {
+        "schema_version": "snap-v1",
+        "form_id": "LDSS-5166",
+        "filing_stage": "complete",
+        "answers": {
+            "filingType": "Recertifying", "name": "A Person", "noAddress": "Yes",
+            "person.self.dob": "1940-02-01", "citizen": "Yes", "nyResident": "No",
+            "helped": "No", "alternativeNotice": "No", "applicantDisability": "No",
+            "care": "No", "medicalBills": "No", "heat": "No", "cooling": "No",
+            "coolingFee": "No", "utilities": "No", "phoneService": "No",
+            "representative": "Yes", "representativeApplying": "Yes",
+            "representativeName": "Authorized Person", "representativePhone": "555-0100",
+            "representativeAddress": "1 Demo Street", "representativeInstitution": "No",
+            "writtenDesignation": "No",
+        },
+        "signatures": {
+            "certification": "Yes", "representativeSignature": "Authorized Person",
+            "representativeDate": "2026-01-01",
+        },
+    }
+    response = client.post("/api/agency/applications", json={"agency_id": "snap", "form": form})
+    assert response.status_code == 422
+    assert "applicant" in response.json()["detail"].lower()
+
+    form["answers"]["writtenDesignation"] = "Yes"
+    response = client.post("/api/agency/applications", json={"agency_id": "snap", "form": form})
+    assert response.status_code == 200, response.text
+    assert response.json()["summary"]["form_id"] == "LDSS-5166"
+    assert "form" not in response.json()
