@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 
 import audit
 from auth import current_user, public_user
+from estimates import build_estimates
 from routers.agency import application_view
 from seed_data import SCOPES
-from store import db, now_iso
+from store import db, now_iso, set_estimate_answers
 
 router = APIRouter(prefix="/api/me", tags=["citizen"])
 
@@ -103,3 +107,23 @@ def my_audit(user: dict = Depends(current_user)):
         a = agencies.get(e["agency_id"]) if e["agency_id"] else None
         e["agency"] = {"name": a["name"], "short": a["short"]} if a else None
     return sorted(entries, key=lambda e: e["created_at"], reverse=True)
+
+
+class EstimateAnswersBody(BaseModel):
+    shared_meals: Literal["yes", "no"] | None = Field(default=None)
+    monthly_rent: float | None = Field(default=None, ge=0, le=50000)
+    utilities_separate: Literal["yes", "included"] | None = Field(default=None)
+
+
+@router.get("/estimates")
+def my_estimates(user: dict = Depends(current_user)):
+    """Applicant-only benefit eligibility estimates. Never exposed to agencies."""
+    return build_estimates(user["id"])
+
+
+@router.put("/estimates/answers")
+def update_estimate_answers(body: EstimateAnswersBody, user: dict = Depends(current_user)):
+    """Save optional private self-check answers used only in the citizen's dashboard."""
+    patch = body.model_dump(exclude_unset=True)
+    set_estimate_answers(user["id"], patch)
+    return build_estimates(user["id"])

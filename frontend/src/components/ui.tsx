@@ -61,6 +61,13 @@ const ICON_PATHS: Record<string, ReactNode> = {
       <path d="m9 12 2.2 2.2L15.5 10" />
     </>
   ),
+  estimates: (
+    <>
+      <path d="M12 3 5 6v5.5c0 4.4 3 8 7 9.5 4-1.5 7-5.1 7-9.5V6z" />
+      <rect x="9.5" y="11.2" width="5" height="4" rx="1" />
+      <path d="M10.5 11.2v-1.1a1.5 1.5 0 0 1 3 0v1.1" />
+    </>
+  ),
   lock: (
     <>
       <rect x="5" y="10.5" width="14" height="10" rx="2" />
